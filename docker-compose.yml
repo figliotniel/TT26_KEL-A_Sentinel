@@ -1,0 +1,217 @@
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Database — MySQL 8.0
+  # ----------------------------------------------------------------------------
+  mysql:
+    image: mysql:8.0
+    container_name: taggiot_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-taggiot_rfid}
+      MYSQL_USER: ${DB_USERNAME:-taggiot}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootsecret}
+      TZ: Asia/Jakarta
+    ports:
+      - "${DB_FORWARD_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-rootsecret}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - taggiot_net
+
+  # ----------------------------------------------------------------------------
+  # 2. Cache & Queue — Redis 7
+  # ----------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: taggiot_redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_FORWARD_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - taggiot_net
+
+  # ----------------------------------------------------------------------------
+  # 3. MQTT Broker — Eclipse Mosquitto
+  # ----------------------------------------------------------------------------
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: taggiot_mosquitto
+    restart: unless-stopped
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+    networks:
+      - taggiot_net
+
+  # ----------------------------------------------------------------------------
+  # 4. Backend Web & REST API — Laravel 12 (PHP 8.4 + Livewire 3)
+  # ----------------------------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: taggiot_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+      - backend_node_modules:/var/www/html/node_modules
+    command: php artisan serve --host=0.0.0.0 --port=8000
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    networks:
+      - taggiot_net
+
+  # ----------------------------------------------------------------------------
+  # 5. WebSocket Server — Laravel Reverb
+  # ----------------------------------------------------------------------------
+  reverb:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: taggiot_reverb
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${REVERB_PORT:-8080}:8080"
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    depends_on:
+      - backend
+      - redis
+    networks:
+      - taggiot_net
+
+  # ----------------------------------------------------------------------------
+  # 6. MQTT Consumer Worker — Laravel Artisan Daemon
+  # ----------------------------------------------------------------------------
+  mqtt-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: taggiot_mqtt_worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+    command: php artisan rfid:mqtt-listen
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    networks:
+      - taggiot_net
+
+  # ----------------------------------------------------------------------------
+  # 7. Queue Worker — Notifikasi & Job Asinkron
+  # ----------------------------------------------------------------------------
+  queue-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: taggiot_queue_worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+    command: php artisan queue:work --sleep=1 --tries=3
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - taggiot_net
+
+  # ----------------------------------------------------------------------------
+  # 8. Scheduler — Monitor Dock Timeout, Eskalasi & Heartbeat Reader
+  # ----------------------------------------------------------------------------
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: taggiot_scheduler
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+    command: php artisan schedule:work
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - taggiot_net
+
+  # ----------------------------------------------------------------------------
+  # 9. IoT Simulator — 4 Reader RFID (Python) + Panel Kendali Demo
+  # ----------------------------------------------------------------------------
+  simulator:
+    build:
+      context: ./simulator
+      dockerfile: Dockerfile
+    container_name: taggiot_simulator
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      SIMULATOR_MQTT_HOST: mosquitto
+      SIMULATOR_MQTT_PORT: 1883
+      SIMULATOR_PORT: 8501
+    ports:
+      - "${SIMULATOR_PORT:-8501}:8501"
+    volumes:
+      - ./simulator:/app
+    depends_on:
+      - mosquitto
+    networks:
+      - taggiot_net
+
+volumes:
+  mysql_data:
+  redis_data:
+  backend_vendor:
+  backend_node_modules:
+
+networks:
+  taggiot_net:
+    driver: bridge
