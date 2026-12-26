@@ -1,0 +1,383 @@
+
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaggIoT — Panel Simulator RFID</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --brand: #2563eb;
+    --brand-2: #1d4ed8;
+    --ok: #16a34a;
+    --warn: #d97706;
+    --danger: #dc2626;
+    --shadow: 0 10px 30px -12px rgba(15, 23, 42, .25);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background:
+      radial-gradient(1200px 500px at 10% -10%, #dbeafe 0%, transparent 60%),
+      radial-gradient(900px 400px at 100% 0%, #e0e7ff 0%, transparent 55%),
+      #f1f5f9;
+    color: var(--ink);
+    min-height: 100vh;
+  }
+
+  /* Header */
+  .topbar {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #f8fafc;
+    padding: 22px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    box-shadow: 0 8px 24px -12px rgba(0,0,0,.5);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-logo {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(135deg, #38bdf8, #6366f1);
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 18px; letter-spacing: -0.5px;
+    box-shadow: 0 6px 18px -6px rgba(56,189,248,.8);
+  }
+  .brand h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: -0.2px; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: #94a3b8; }
+  .topbar-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #cbd5e1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 999px;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.12);
+    font-weight: 600;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+  .dot.on { background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,.2); animation: pulse 1.6s infinite; }
+  .dot.off { background: #ef4444; }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(34,197,94,.45); }
+    50% { box-shadow: 0 0 0 6px rgba(34,197,94,0); }
+  }
+
+  /* Layout */
+  .wrap { max-width: 1280px; margin: 26px auto; padding: 0 20px 40px; }
+  .reader-strip {
+    display: grid; grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 12px; margin-bottom: 18px;
+  }
+  @media (max-width: 860px) { .reader-strip { grid-template-columns: repeat(2, 1fr); } }
+
+  .reader-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: var(--shadow);
+    position: relative;
+    overflow: hidden;
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .reader-card:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -14px rgba(15,23,42,.35); }
+  .reader-card::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+    background: linear-gradient(180deg, #22c55e, #4ade80);
+  }
+  .reader-card.off::before { background: linear-gradient(180deg, #ef4444, #f87171); }
+  .reader-card.held::before { background: linear-gradient(180deg, #f59e0b, #fbbf24); }
+  .reader-id { font-size: 13px; font-weight: 800; letter-spacing: .2px; }
+  .reader-name { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .reader-state {
+    margin-top: 10px; display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+  }
+  .reader-state.on { background: #dcfce7; color: #166534; }
+  .reader-state.off { background: #fee2e2; color: #991b1b; }
+  .reader-state.held { background: #fef3c7; color: #92400e; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px 18px 16px;
+    box-shadow: var(--shadow);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .card:hover { transform: translateY(-2px); }
+  .card h2 {
+    font-size: 14px; margin: 0 0 14px; color: #334155;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card h2 .num {
+    width: 22px; height: 22px; border-radius: 7px;
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    color: #fff; display: grid; place-items: center;
+    font-size: 11px; font-weight: 800;
+  }
+
+  label { font-size: 12px; color: #475569; font-weight: 600; display: block; margin: 10px 0 5px; }
+  select, input {
+    width: 100%; padding: 9px 11px;
+    border: 1px solid #cbd5e1; border-radius: 9px;
+    font-size: 13px; color: var(--ink);
+    background: #f8fafc;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  select:focus, input:focus {
+    outline: none; border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59,130,246,.18);
+  }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button {
+    border: 0; border-radius: 9px; padding: 9px 14px;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    color: #fff; background: var(--brand);
+    transition: transform .08s ease, box-shadow .15s ease, background .15s;
+    box-shadow: 0 6px 16px -8px rgba(37,99,235,.7);
+  }
+  button:hover { background: var(--brand-2); transform: translateY(-1px); }
+  button:active { transform: translateY(1px); }
+  button.success { background: var(--ok); box-shadow: 0 6px 16px -8px rgba(22,163,74,.7); }
+  button.danger  { background: var(--danger); box-shadow: 0 6px 16px -8px rgba(220,38,38,.7); }
+  button.warn    { background: var(--warn); box-shadow: 0 6px 16px -8px rgba(217,119,6,.7); }
+  button.ghost {
+    background: #f1f5f9; color: #334155; box-shadow: none;
+    border: 1px solid #e2e8f0;
+  }
+  button.ghost:hover { background: #e2e8f0; }
+
+  /* Log */
+  .log-card { grid-column: 1 / -1; }
+  #log {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px; line-height: 1.55;
+    background: #0b1220; color: #a7f3d0;
+    padding: 12px 14px; border-radius: 12px;
+    height: 190px; overflow-y: auto;
+    white-space: pre-wrap;
+    border: 1px solid #1e293b;
+  }
+  #log .time { color: #64748b; }
+
+  .toast {
+    position: fixed; right: 20px; bottom: 20px;
+    background: #0f172a; color: #f8fafc;
+    padding: 10px 14px; border-radius: 10px;
+    font-size: 12px; font-weight: 600;
+    box-shadow: 0 12px 30px -10px rgba(0,0,0,.5);
+    opacity: 0; transform: translateY(8px);
+    transition: opacity .2s, transform .2s;
+    pointer-events: none; z-index: 99;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-logo">TT</div>
+      <div>
+        <h1>TaggIoT RFID Gate Tracker</h1>
+        <p>Panel Kendali Simulator · Kelompok A — Tim Sentinel</p>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span class="pill"><span class="dot" id="dot-mqtt"></span><span id="mqtt-status-text">MQTT …</span></span>
+      <span class="pill">🕒 <span id="clock">--:--:--</span></span>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="reader-strip" id="reader-strip"></div>
+
+    <div class="grid">
+      <div class="card">
+        <h2><span class="num">1</span> Pindahkan Palet (Emit Burst Reads)</h2>
+        <label>Palet</label>
+        <select id="pallet-select"></select>
+        <label>Reader</label>
+        <select id="reader-select"></select>
+        <label>Jumlah Burst (1–10)</label>
+        <input id="burst-input" type="number" min="1" max="10" value="3">
+        <div class="btn-row">
+          <button onclick="emitRead()">🚚 Pindahkan</button>
+          <button class="ghost" onclick="refreshStatus()">↻ Refresh Status</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="num">2</span> Kontrol Reader</h2>
+        <label>Reader</label>
+        <select id="reader-control"></select>
+        <div class="btn-row">
+          <button class="danger" onclick="readerAction('off')">⏻ Matikan</button>
+          <button class="success" onclick="readerAction('on')">▶ Hidupkan</button>
+          <button class="warn" onclick="readerAction('hold')">⏸ Tahan</button>
+          <button class="ghost" onclick="readerAction('release')">⏵ Lepas</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="num">3</span> Inject EPC Bebas</h2>
+        <label>EPC (24 hex)</label>
+        <input id="epc-input" value="DEADBEEF0000000000000001">
+        <label>Reader</label>
+        <select id="reader-inject"></select>
+        <div class="btn-row">
+          <button onclick="injectEpc()">💉 Inject</button>
+        </div>
+      </div>
+
+      <div class="card log-card">
+        <h2><span class="num">4</span> Log Aktivitas</h2>
+        <div id="log"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const READERS = ["RDR-IN-01", "RDR-OUT-01", "RDR-ZA-01", "RDR-ZB-01"];
+const READER_NAMES = {
+  "RDR-IN-01": "Dock Inbound",
+  "RDR-OUT-01": "Dock Outbound",
+  "RDR-ZA-01": "Gudang A",
+  "RDR-ZB-01": "Gudang B"
+};
+let PALLETS = [];
+let READER_STATE = {};
+
+function esc(s) { return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+function log(msg) {
+  const el = document.getElementById("log");
+  const t = new Date().toLocaleTimeString();
+  el.textContent = `[${t}] ${msg}\\n` + el.textContent;
+}
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 1800);
+}
+
+function renderReaderStrip() {
+  const strip = document.getElementById("reader-strip");
+  strip.innerHTML = READERS.map(rid => {
+    const st = READER_STATE[rid] || {online: true, held: false};
+    let cls = "reader-card", stateCls = "on", stateTxt = "ONLINE";
+    if (!st.online) { cls += " off"; stateCls = "off"; stateTxt = "OFFLINE"; }
+    else if (st.held) { cls += " held"; stateCls = "held"; stateTxt = "HELD"; }
+    return `
+      <div class="${cls}">
+        <div class="reader-id">${rid}</div>
+        <div class="reader-name">${READER_NAMES[rid] || ""}</div>
+        <span class="reader-state ${stateCls}">${stateTxt}</span>
+      </div>`;
+  }).join("");
+}
+
+function fillReaders() {
+  ["reader-select","reader-control","reader-inject"].forEach(id => {
+    const el = document.getElementById(id);
+    el.innerHTML = READERS.map(r => `<option value="${r}">${r}</option>`).join("");
+  });
+  document.getElementById("reader-select").value = "RDR-IN-01";
+  document.getElementById("reader-control").value = "RDR-ZB-01";
+  document.getElementById("reader-inject").value = "RDR-OUT-01";
+}
+
+async function loadPallets() {
+  const res = await fetch("/api/pallets");
+  PALLETS = await res.json();
+  const sel = document.getElementById("pallet-select");
+  sel.innerHTML = PALLETS.map(p => `<option value="${p.pallet_id}">${p.pallet_id} — ${p.product}</option>`).join("");
+  if (PALLETS.some(p => p.pallet_id === "PLT-A-0007")) sel.value = "PLT-A-0007";
+}
+
+async function refreshStatus() {
+  try {
+    const res = await fetch("/health");
+    const data = await res.json();
+    const dot = document.getElementById("dot-mqtt");
+    const txt = document.getElementById("mqtt-status-text");
+    if (data.mqtt_connected) {
+      dot.className = "dot on"; txt.textContent = "MQTT Connected";
+    } else {
+      dot.className = "dot off"; txt.textContent = "MQTT Disconnected";
+    }
+    READER_STATE = data.readers || {};
+    renderReaderStrip();
+  } catch (e) {
+    document.getElementById("dot-mqtt").className = "dot off";
+    document.getElementById("mqtt-status-text").textContent = "MQTT Error";
+  }
+}
+
+async function emitRead() {
+  const pid = document.getElementById("pallet-select").value;
+  const rid = document.getElementById("reader-select").value;
+  const burst = parseInt(document.getElementById("burst-input").value || "3");
+  const pallet = PALLETS.find(p => p.pallet_id === pid);
+  if (!pallet) { log("Pallet tidak ditemukan"); return; }
+  const res = await fetch("/api/read", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ reader_id: rid, epc: pallet.epc, burst })
+  });
+  const data = await res.json();
+  if (res.ok) { log(`Emit ${pid} (${pallet.epc}) → ${rid}, ${data.count} reads`); toast("Burst terkirim ✅"); }
+  else { log(`Error: ${data.error}`); toast("Gagal: " + data.error); }
+}
+
+async function readerAction(action) {
+  const rid = document.getElementById("reader-control").value;
+  const res = await fetch(`/api/readers/${rid}/${action}`, { method: "POST" });
+  const data = await res.json();
+  if (res.ok) { log(`Reader ${rid} → ${action} OK`); toast(`Reader ${rid}: ${action}`); }
+  else { log(`Error: ${data.error}`); }
+  refreshStatus();
+}
+
+async function injectEpc() {
+  const epc = document.getElementById("epc-input").value.trim().toUpperCase();
+  const rid = document.getElementById("reader-inject").value;
+  const res = await fetch("/api/inject", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ reader_id: rid, epc, burst: 3 })
+  });
+  const data = await res.json();
+  if (res.ok) { log(`Inject ${epc} → ${rid}, ${data.count} reads`); toast("EPC diinjeksi ✅"); }
+  else { log(`Error: ${data.error}`); toast("Gagal: " + data.error); }
+}
+
+setInterval(() => {
+  document.getElementById("clock").textContent = new Date().toLocaleTimeString();
+}, 1000);
+setInterval(refreshStatus, 5000);
+
+fillReaders();
+renderReaderStrip();
+loadPallets();
+refreshStatus();
+</script>
+</body>
+</html>
