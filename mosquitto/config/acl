@@ -1,0 +1,11 @@
+# Simulator: publish reads/heartbeat/status; tidak butuh subscribe
+user simulator
+topic write taggiot/rfid/#
+
+# Backend: hanya subscribe taggiot/rfid/#
+user backend
+topic read taggiot/rfid/#
+
+# Dashboard (opsional): monitoring semua topik
+user dashboard
+topic read taggiot/#
